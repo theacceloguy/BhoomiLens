@@ -170,6 +170,8 @@
   .leaflet-container{ font-family:var(--font-body); }
 
   #panel{
+    position:relative;
+    z-index:1200;
     flex:0 0 340px; max-width:340px;
     background:var(--panel); border-left:1px solid var(--hairline);
     overflow-y:auto; padding:18px 18px 28px;
@@ -737,6 +739,12 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
   }).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  let resizeRaf = null;
+  window.addEventListener('resize', () => {
+    if (resizeRaf) cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => map.invalidateSize());
+  });
 
   const markerIcon = L.divIcon({ className: '', html: '<div class="scan-marker" aria-hidden="true"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
   let marker = null;
