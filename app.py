@@ -1,21 +1,28 @@
 """
 Bhoomi Lens backend
 --------------------
-Serves per-coordinate field analysis for the Bhoomi Lens frontend.
+Serves per-coordinate (or per-field-boundary) analysis for the Bhoomi Lens
+frontend: vegetation health, a soil-moisture proxy, a 3-day rain forecast,
+a coarse pest/disease risk indicator, and an irrigation call.
 
 Runs in two modes, automatically, per request:
 
   LIVE  — if Earth Engine credentials are configured (see .env.example),
           pulls real Sentinel-2 NDVI + Sentinel-1 backscatter via Google
-          Earth Engine, and real rainfall/ET0 via Open-Meteo.
+          Earth Engine, and real weather via Open-Meteo.
 
   DEMO  — if Earth Engine isn't configured (or a call fails — no scene in
           range, quota, network, etc.), falls back to a deterministic
           simulated value for that piece, so the API always returns a
           usable response and is runnable out of the box with zero setup.
 
-Every response reports which parts are live vs simulated in `sources`,
-so the frontend — and you — always know what you're looking at.
+Every response reports which parts are live vs simulated in `sources`.
+
+Caching and rate limiting use Redis if you've connected one (Vercel's
+Upstash-backed Redis integration, or a direct Upstash account — both are
+auto-detected from environment variables), and fall back to an in-memory
+store otherwise. The in-memory store is best-effort only on serverless
+platforms, since instances are ephemeral — see README.md.
 
 Run locally:
     pip install -r requirements.txt
@@ -33,7 +40,7 @@ import random
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
@@ -45,7 +52,7 @@ try:
 except ImportError:
     EE_SDK_AVAILABLE = False
 
-app = FastAPI(title="Bhoomi Lens API", version="0.1.0")
+app = FastAPI(title="Bhoomi Lens API", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -98,6 +105,38 @@ def init_earth_engine():
 init_earth_engine()
 
 # ---------------------------------------------------------------------------
+# Redis (optional) — auto-detected from either Vercel's native Redis
+# integration (KV_REST_API_URL / KV_REST_API_TOKEN) or a direct Upstash
+# account (UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN). Powers real
+# caching and rate limiting when present; both features still work without
+# it, just with best-effort, non-shared, per-instance behaviour instead.
+# ---------------------------------------------------------------------------
+
+REDIS_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL")
+REDIS_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN")
+REDIS_AVAILABLE = bool(REDIS_URL and REDIS_TOKEN)
+
+
+def redis_command(*args):
+    """Send one command to the Upstash-compatible REST API. Returns the
+    'result' field, or None on any failure (never raises — callers treat
+    None as 'fall back to the in-memory path')."""
+    if not REDIS_AVAILABLE:
+        return None
+    try:
+        with httpx.Client(timeout=4.0) as client:
+            r = client.post(
+                REDIS_URL,
+                headers={"Authorization": f"Bearer {REDIS_TOKEN}"},
+                json=list(args),
+            )
+            r.raise_for_status()
+            return r.json().get("result")
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------------------
 # Regional crop heuristic — bounding boxes, not a trained classifier.
 # Good enough for a "likely crop" hint, not for anything precision-critical.
 # ---------------------------------------------------------------------------
@@ -132,6 +171,24 @@ def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
+def parse_polygon(polygon_str):
+    """polygon_str: JSON string like '[[lat,lng],[lat,lng],...]', at least
+    3 points. Returns (coords, centroid_lat, centroid_lng) or None if
+    missing/invalid — callers treat None as 'fall back to a point'."""
+    if not polygon_str:
+        return None
+    try:
+        coords = json.loads(polygon_str)
+        if not isinstance(coords, list) or len(coords) < 3:
+            return None
+        coords = [[float(c[0]), float(c[1])] for c in coords]
+        lat_c = sum(c[0] for c in coords) / len(coords)
+        lng_c = sum(c[1] for c in coords) / len(coords)
+        return coords, lat_c, lng_c
+    except Exception:
+        return None
+
+
 # ---------------------------------------------------------------------------
 # Deterministic simulated fallback (same coordinate -> same reading)
 # ---------------------------------------------------------------------------
@@ -162,18 +219,34 @@ def simulate_soil(rng):
 
 
 def simulate_weather(rng):
-    rainfall = round(rng.random() * 40, 1)
+    rainfall_7d = round(rng.random() * 40, 1)
+    forecast_rain_3d = round(rng.random() * 25, 1)
     et0 = round(2.5 + rng.random() * 4, 1)
-    return rainfall, et0
+    temp_max = round(24 + rng.random() * 14, 1)
+    humidity = round(40 + rng.random() * 50)
+    return rainfall_7d, forecast_rain_3d, et0, temp_max, humidity
+
+
+def pest_disease_risk(temp_max, humidity):
+    """Coarse, general-purpose indicator — NOT crop-specific epidemiology.
+    Warm + humid conditions broadly favour fungal disease and many common
+    pest life cycles, which is all this is encoding. Treat it as a prompt
+    to look closer, not a diagnosis."""
+    if temp_max is None or humidity is None:
+        return {"label": "Unavailable", "level": "canal"}
+    if humidity >= 80 and 22 <= temp_max <= 32:
+        return {"label": "Elevated — warm & humid", "level": "earth"}
+    if humidity >= 65 and 20 <= temp_max <= 34:
+        return {"label": "Moderate", "level": "turmeric"}
+    return {"label": "Low", "level": "leaf"}
 
 
 # ---------------------------------------------------------------------------
 # Live pulls — Earth Engine (Sentinel-2 / Sentinel-1) + Open-Meteo weather
 # ---------------------------------------------------------------------------
 
-def live_vegetation(lat, lng):
-    point = ee.Geometry.Point([lng, lat])
-    region = point.buffer(60)
+def live_vegetation(lat, lng, region_geom=None):
+    region = region_geom if region_geom is not None else ee.Geometry.Point([lng, lat]).buffer(60)
     now = datetime.now(timezone.utc)
 
     s2 = (
@@ -192,9 +265,9 @@ def live_vegetation(lat, lng):
     latest = s2_ndvi.first()
     latest_info = latest.getInfo()
     if not latest_info:
-        raise ValueError("no usable Sentinel-2 scene in the last 60 days for this point")
+        raise ValueError("no usable Sentinel-2 scene in the last 60 days for this area")
 
-    ndvi_val = latest.select("NDVI").reduceRegion(ee.Reducer.mean(), region, 10).get("NDVI").getInfo()
+    ndvi_val = latest.select("NDVI").reduceRegion(ee.Reducer.mean(), region, 10, maxPixels=1e9).get("NDVI").getInfo()
     if ndvi_val is None:
         raise ValueError("NDVI reduceRegion returned no data (likely cloud-masked)")
 
@@ -203,7 +276,7 @@ def live_vegetation(lat, lng):
     days_ago = int((time.time() * 1000 - ts) / 86400000) if ts else 0
 
     def extract(img):
-        val = img.select("NDVI").reduceRegion(ee.Reducer.mean(), region, 10).get("NDVI")
+        val = img.select("NDVI").reduceRegion(ee.Reducer.mean(), region, 10, maxPixels=1e9).get("NDVI")
         return ee.Feature(None, {"date": img.date().format("YYYY-MM-dd"), "ndvi": val})
 
     series_info = s2_ndvi.limit(14).map(extract).getInfo()["features"]
@@ -218,9 +291,8 @@ def live_vegetation(lat, lng):
     return round(ndvi_val, 2), trend, round(cloud_val), days_ago
 
 
-def live_soil_moisture(lat, lng):
-    point = ee.Geometry.Point([lng, lat])
-    region = point.buffer(60)
+def live_soil_moisture(lat, lng, region_geom=None):
+    region = region_geom if region_geom is not None else ee.Geometry.Point([lng, lat]).buffer(60)
     now = datetime.now(timezone.utc)
 
     s1 = (
@@ -232,9 +304,9 @@ def live_soil_moisture(lat, lng):
         .sort("system:time_start", False)
     )
     latest = s1.first()
-    vv_db = latest.select("VV").reduceRegion(ee.Reducer.mean(), region, 10).get("VV").getInfo()
+    vv_db = latest.select("VV").reduceRegion(ee.Reducer.mean(), region, 10, maxPixels=1e9).get("VV").getInfo()
     if vv_db is None:
-        raise ValueError("no usable Sentinel-1 scene in the last 30 days for this point")
+        raise ValueError("no usable Sentinel-1 scene in the last 30 days for this area")
 
     # Rough empirical VV(dB) -> 0-100 proxy. NOT a calibrated soil-moisture
     # retrieval (that needs a real inversion model, e.g. trained against
@@ -248,22 +320,53 @@ def live_weather(lat, lng):
     params = {
         "latitude": lat,
         "longitude": lng,
-        "daily": "precipitation_sum,et0_fao_evapotranspiration",
+        "daily": "precipitation_sum,et0_fao_evapotranspiration,temperature_2m_max,relative_humidity_2m_mean",
         "past_days": 7,
-        "forecast_days": 1,
+        "forecast_days": 4,
         "timezone": "auto",
     }
     with httpx.Client(timeout=8.0) as client:
         r = client.get(url, params=params)
         r.raise_for_status()
         data = r.json()
-    rainfall_7d = round(sum(v for v in data["daily"]["precipitation_sum"][:7] if v is not None), 1)
-    et0 = round(data["daily"]["et0_fao_evapotranspiration"][-1], 1)
-    return rainfall_7d, et0
+
+    daily = data["daily"]
+    dates = daily["time"]
+    today_str = datetime.now(timezone.utc).date().isoformat()
+
+    def past_vs_future(values):
+        past = [v for d, v in zip(dates, values) if d <= today_str and v is not None]
+        future = [v for d, v in zip(dates, values) if d > today_str and v is not None]
+        return past, future
+
+    past_precip, future_precip = past_vs_future(daily.get("precipitation_sum", []))
+    rainfall_7d = round(sum(past_precip[-7:]), 1)
+    forecast_rain_3d = round(sum(future_precip[:3]), 1)
+
+    def latest_of(values):
+        idx = None
+        for i, d in enumerate(dates):
+            if d <= today_str:
+                idx = i
+        if idx is None or idx >= len(values) or values[idx] is None:
+            return None
+        return values[idx]
+
+    et0 = latest_of(daily.get("et0_fao_evapotranspiration", []))
+    temp_max = latest_of(daily.get("temperature_2m_max", []))
+    humidity = latest_of(daily.get("relative_humidity_2m_mean", []))
+
+    return (
+        rainfall_7d,
+        forecast_rain_3d,
+        round(et0, 1) if et0 is not None else 4.0,
+        round(temp_max, 1) if temp_max is not None else None,
+        round(humidity) if humidity is not None else None,
+    )
 
 
 # ---------------------------------------------------------------------------
-# Cache — satellite passes don't change minute to minute
+# Cache — Redis if connected, in-memory otherwise (best-effort on serverless)
 # ---------------------------------------------------------------------------
 
 _cache = {}
@@ -271,6 +374,14 @@ CACHE_TTL_SECONDS = 6 * 60 * 60
 
 
 def cache_get(key):
+    if REDIS_AVAILABLE:
+        raw = redis_command("GET", f"bhoomi:analysis:{key}")
+        if raw:
+            try:
+                return json.loads(raw)
+            except Exception:
+                return None
+        return None
     entry = _cache.get(key)
     if entry and time.time() - entry[0] < CACHE_TTL_SECONDS:
         return entry[1]
@@ -278,7 +389,45 @@ def cache_get(key):
 
 
 def cache_set(key, value):
+    if REDIS_AVAILABLE:
+        redis_command("SET", f"bhoomi:analysis:{key}", json.dumps(value), "EX", str(CACHE_TTL_SECONDS))
+        return
     _cache[key] = (time.time(), value)
+
+
+# ---------------------------------------------------------------------------
+# Rate limiting — Redis-backed fixed window if connected; otherwise a
+# best-effort in-memory limiter (resets per cold start on serverless, so
+# treat it as a courtesy brake locally, not a real guarantee in production)
+# ---------------------------------------------------------------------------
+
+RATE_LIMIT_MAX = 30
+RATE_LIMIT_WINDOW_SECONDS = 60
+_rate_memory = {}
+
+
+def rate_limit_ok(client_id):
+    if REDIS_AVAILABLE:
+        key = f"bhoomi:rl:{client_id}"
+        count = redis_command("INCR", key)
+        if count is None:
+            return True  # Redis hiccup — fail open rather than block real traffic
+        if int(count) == 1:
+            redis_command("EXPIRE", key, str(RATE_LIMIT_WINDOW_SECONDS))
+        return int(count) <= RATE_LIMIT_MAX
+
+    now = time.time()
+    hits = [t for t in _rate_memory.get(client_id, []) if now - t < RATE_LIMIT_WINDOW_SECONDS]
+    hits.append(now)
+    _rate_memory[client_id] = hits
+    return len(hits) <= RATE_LIMIT_MAX
+
+
+def client_ip(request: Request):
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 # ---------------------------------------------------------------------------
@@ -301,12 +450,28 @@ def health():
         "status": "ok",
         "earth_engine": "live" if EE_READY else "demo",
         "earth_engine_detail": "initialised" if EE_READY else EE_INIT_ERROR,
+        "cache_backend": "redis" if REDIS_AVAILABLE else "in-memory",
+        "rate_limit": f"{RATE_LIMIT_MAX} requests / {RATE_LIMIT_WINDOW_SECONDS}s per client",
     }
 
 
 @app.get("/api/analyze")
-def analyze(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180)):
+def analyze(
+    request: Request,
+    lat: float = Query(..., ge=-90, le=90),
+    lng: float = Query(..., ge=-180, le=180),
+    polygon: str = Query(None, description="Optional JSON array of [lat,lng] points outlining a field boundary"),
+):
+    if not rate_limit_ok(client_ip(request)):
+        raise HTTPException(status_code=429, detail="Too many requests — please slow down and try again shortly.")
+
+    poly = parse_polygon(polygon)
+    poly_coords = poly[0] if poly else None
+
     cache_key = f"{round(lat, 3)}:{round(lng, 3)}"
+    if poly_coords:
+        cache_key += ":" + hashlib.sha256(json.dumps(poly_coords).encode()).hexdigest()[:10]
+
     cached = cache_get(cache_key)
     if cached:
         return cached
@@ -315,12 +480,21 @@ def analyze(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-
     region_name, crops = region_for(lat, lng)
     crop = crops[int(rng.random() * len(crops))]
 
+    region_geom = None
+    if EE_READY and poly_coords:
+        try:
+            ee_ring = [[c[1], c[0]] for c in poly_coords]  # [lat,lng] -> [lng,lat] for Earth Engine
+            ee_ring.append(ee_ring[0])
+            region_geom = ee.Geometry.Polygon([ee_ring])
+        except Exception:
+            region_geom = None
+
     veg_source = soil_source = weather_source = "simulated"
 
     try:
         if not EE_READY:
             raise RuntimeError("demo mode")
-        ndvi, trend, cloud, last_pass = live_vegetation(lat, lng)
+        ndvi, trend, cloud, last_pass = live_vegetation(lat, lng, region_geom)
         veg_source = "sentinel-2 (Earth Engine)"
     except Exception:
         ndvi, trend, cloud, last_pass = simulate_vegetation(rng)
@@ -328,16 +502,16 @@ def analyze(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-
     try:
         if not EE_READY:
             raise RuntimeError("demo mode")
-        soil = live_soil_moisture(lat, lng)
+        soil = live_soil_moisture(lat, lng, region_geom)
         soil_source = "sentinel-1 backscatter proxy (Earth Engine)"
     except Exception:
         soil = simulate_soil(rng)
 
     try:
-        rainfall_7d, et0 = live_weather(lat, lng)
+        rainfall_7d, forecast_rain_3d, et0, temp_max, humidity = live_weather(lat, lng)
         weather_source = "open-meteo"
     except Exception:
-        rainfall_7d, et0 = simulate_weather(rng)
+        rainfall_7d, forecast_rain_3d, et0, temp_max, humidity = simulate_weather(rng)
 
     status = (
         {"label": "Stressed", "level": "earth"} if ndvi < 0.34 else
@@ -349,17 +523,20 @@ def analyze(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-
         {"label": "Adequate moisture", "level": "leaf"} if soil < 45 else
         {"label": "Hold off — near saturation", "level": "canal"}
     )
+    pest_risk = pest_disease_risk(temp_max, humidity)
 
     result = {
         "lat": lat, "lng": lng,
+        "field_boundary": bool(poly_coords),
         "region": region_name, "crop": crop,
         "ndvi": ndvi, "ndvi_trend": trend,
         "soil_moisture_pct": soil,
         "cloud_cover_pct": cloud,
         "last_pass_days_ago": last_pass,
         "rainfall_7d_mm": rainfall_7d,
+        "forecast_rain_3d_mm": forecast_rain_3d,
         "et0_mm_day": et0,
-        "status": status, "irrigation": irrigation,
+        "status": status, "irrigation": irrigation, "pest_risk": pest_risk,
         "sources": {"vegetation": veg_source, "soil_moisture": soil_source, "weather": weather_source},
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }

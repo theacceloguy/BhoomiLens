@@ -135,13 +135,14 @@
   .brand-name{ font-family:var(--font-display); font-weight:700; font-size:16.5px; letter-spacing:-0.01em; }
   .brand-tag{ font-size:10.5px; color:var(--paper-dim); letter-spacing:0.04em; text-transform:uppercase; }
 
-  #back-to-globe{
+  #back-to-globe, #lang-toggle, #draw-field-btn{
     background:none; border:1px solid var(--hairline); border-radius:6px;
     color:var(--paper-dim); font-size:11.5px; padding:6px 10px; cursor:pointer;
     display:flex; align-items:center; gap:6px; flex:0 0 auto;
-    transition:border-color .15s, color .15s;
+    transition:border-color .15s, color .15s, background .15s;
   }
-  #back-to-globe:hover{ color:var(--paper); border-color:var(--leaf-dim); }
+  #back-to-globe:hover, #lang-toggle:hover, #draw-field-btn:hover{ color:var(--paper); border-color:var(--leaf-dim); }
+  #draw-field-btn.active{ background:var(--leaf-dim); color:var(--paper); border-color:var(--leaf-dim); }
 
   #search-form{
     display:flex; align-items:center;
@@ -248,6 +249,22 @@
     100%{ box-shadow:0 0 0 0 rgba(227,168,59,0); }
   }
 
+  /* ---------- Field-boundary drawing ---------- */
+  #draw-controls{
+    position:absolute; left:50%; bottom:18px; transform:translateX(-50%);
+    display:none; align-items:center; gap:10px;
+    background:var(--panel); border:1px solid var(--hairline); border-radius:999px;
+    padding:8px 8px 8px 16px; box-shadow:0 8px 24px rgba(0,0,0,0.35);
+    z-index:1300; font-size:12.5px;
+  }
+  #draw-controls.active{ display:flex; }
+  #draw-controls .hint{ color:var(--paper-dim); white-space:nowrap; }
+  #draw-controls button{ border:none; border-radius:999px; padding:7px 14px; font-size:12px; cursor:pointer; }
+  #draw-finish{ background:var(--leaf-dim); color:var(--paper); }
+  #draw-finish:disabled{ opacity:.4; cursor:not-allowed; }
+  #draw-cancel{ background:var(--panel-2); color:var(--paper-dim); border:1px solid var(--hairline); }
+  .vertex-marker{ width:9px; height:9px; border-radius:50%; background:var(--turmeric); border:2px solid var(--canvas); }
+
   /* ---------- Mobile ---------- */
   @media (max-width: 780px){
     .globe-title{ font-size:17px; }
@@ -288,17 +305,17 @@
       </svg>
       <div>
         <div class="globe-title">Bhoomi Lens</div>
-        <div class="globe-sub">Satellite field reader · India</div>
+        <div class="globe-sub" data-i18n>Satellite field reader · India</div>
       </div>
     </div>
 
     <div class="globe-bottom">
       <div id="zoom-hint" class="zoom-hint">
-        <span class="zoom-hint-main">Zoom in to begin</span>
-        <span class="zoom-hint-sub">Scroll or pinch to zoom · drag to look around</span>
+        <span class="zoom-hint-main" data-i18n>Zoom in to begin</span>
+        <span class="zoom-hint-sub" data-i18n>Scroll or pinch to zoom · drag to look around</span>
         <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9FAA98" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
       </div>
-      <button id="enter-btn" class="enter-btn" type="button">Or tap here to enter</button>
+      <button id="enter-btn" class="enter-btn" type="button" data-i18n>Or tap here to enter</button>
     </div>
   </div>
 </div>
@@ -309,8 +326,15 @@
   <div id="topbar">
     <button id="back-to-globe" type="button" aria-label="Back to Earth view">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-      Earth view
+      <span data-i18n>Earth view</span>
     </button>
+
+    <button id="draw-field-btn" type="button">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 6h7v7" opacity="0"/><circle cx="3" cy="17" r="1.6" fill="currentColor" stroke="none"/><circle cx="9" cy="11" r="1.6" fill="currentColor" stroke="none"/><circle cx="13" cy="15" r="1.6" fill="currentColor" stroke="none"/><circle cx="21" cy="7" r="1.6" fill="currentColor" stroke="none"/></svg>
+      <span data-i18n>Draw field</span>
+    </button>
+
+    <button id="lang-toggle" type="button" aria-label="Switch language">हिं</button>
 
     <div class="brand">
       <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -320,13 +344,13 @@
       </svg>
       <div class="brand-text">
         <div class="brand-name">Bhoomi Lens</div>
-        <div class="brand-tag">Satellite field reader · India</div>
+        <div class="brand-tag" data-i18n>Satellite field reader · India</div>
       </div>
     </div>
 
     <form id="search-form">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9FAA98" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="search-input" type="text" placeholder="Search a village, district or state" aria-label="Search a place in India" />
+      <input id="search-input" type="text" placeholder="Search a village, district or state" data-i18n-placeholder aria-label="Search a place in India" />
       <button type="submit" aria-label="Search">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
@@ -345,6 +369,12 @@
   <div id="main">
     <div id="map"></div>
 
+    <div id="draw-controls">
+      <span class="hint" id="draw-hint" data-i18n>Add at least 3 points</span>
+      <button id="draw-finish" type="button" disabled data-i18n>Finish</button>
+      <button id="draw-cancel" type="button" data-i18n>Cancel</button>
+    </div>
+
     <div id="panel">
       <button id="close-panel" aria-label="Close panel">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -352,8 +382,8 @@
       <div id="panel-body">
         <div class="panel-empty">
           <svg viewBox="0 0 24 24" fill="none" stroke="#9FAA98" stroke-width="1.4"><circle cx="12" cy="12" r="9"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
-          <h2>Tap anywhere on the map</h2>
-          <p>Click a point over farmland — or search a place, or pick a region above — to pull a field reading for that exact spot.</p>
+          <h2 data-i18n>Tap anywhere on the map</h2>
+          <p data-i18n>Click a point over farmland — or search a place, or pick a region above — to pull a field reading for that exact spot. Use "Draw field" up top to outline a boundary instead of a single point.</p>
           <p class="demo-note" id="mode-note"><b>Checking backend…</b> If the API in <code>backend/</code> is running, you'll get live Sentinel-2/1 + weather data. Otherwise readings fall back to a per-location simulation so the interface still works standalone.</p>
         </div>
       </div>
@@ -370,6 +400,100 @@
 // unreachable, every lookup silently falls back to the local simulation
 // below, so the app still works standalone.
 const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
+
+/* =========================================================================
+   LANGUAGE (English / Hindi)
+   Exact-string dictionary: t(s) looks up the English source string s and
+   returns its Hindi translation when active, or s itself otherwise — used
+   both for static markup (via [data-i18n]) and for labels built in JS.
+   ========================================================================= */
+const HI = {
+  'Satellite field reader · India': 'उपग्रह खेत विश्लेषक · भारत',
+  'Zoom in to begin': 'शुरू करने के लिए ज़ूम करें',
+  'Scroll or pinch to zoom · drag to look around': 'ज़ूम के लिए स्क्रॉल या पिंच करें · घुमाने के लिए खींचें',
+  'Or tap here to enter': 'या अंदर जाने के लिए यहाँ टैप करें',
+  'Earth view': 'पृथ्वी दृश्य',
+  'Draw field': 'खेत बनाएं',
+  'Search a village, district or state': 'गाँव, ज़िला या राज्य खोजें',
+  'Tap anywhere on the map': 'मानचित्र पर कहीं भी टैप करें',
+  'Click a point over farmland — or search a place, or pick a region above — to pull a field reading for that exact spot. Use "Draw field" up top to outline a boundary instead of a single point.':
+    'खेत के ऊपर किसी बिंदु पर क्लिक करें — या जगह खोजें, या ऊपर कोई क्षेत्र चुनें — उस जगह की रीडिंग पाने के लिए। एक सीमा बनाने के लिए ऊपर "खेत बनाएं" इस्तेमाल करें।',
+  'Add at least 3 points': 'कम से कम 3 बिंदु जोड़ें',
+  'Finish': 'समाप्त करें',
+  'Cancel': 'रद्द करें',
+  'Reading field…': 'खेत की रीडिंग ली जा रही है…',
+  'Vegetation index (NDVI)': 'वनस्पति सूचकांक (NDVI)',
+  'Soil moisture': 'मिट्टी की नमी',
+  'Irrigation advisory': 'सिंचाई सलाह',
+  'Pass & weather': 'उपग्रह पास व मौसम',
+  'Last usable pass': 'आखिरी उपयोगी पास',
+  'Cloud cover': 'बादल कवर',
+  'Rain (7d)': 'बारिश (7 दिन)',
+  'Forecast (3d)': 'पूर्वानुमान (3 दिन)',
+  'ET₀ today': 'आज ET₀',
+  'Pest & disease risk': 'कीट व रोग जोखिम',
+  'root zone est.': 'जड़ क्षेत्र अनुमान',
+  'proxy': 'अनुमान',
+  'today': 'आज',
+  '~40 days ago': '~40 दिन पहले',
+  'likely': 'संभावित',
+  'Field boundary': 'खेत की सीमा',
+  'Vegetation': 'वनस्पति',
+  'Weather': 'मौसम',
+  'simulated': 'अनुमानित',
+  'Live': 'लाइव',
+  'Partly live': 'आंशिक लाइव',
+  'Simulated': 'अनुमानित',
+  'Healthy': 'स्वस्थ',
+  'Moderate': 'सामान्य',
+  'Stressed': 'तनावग्रस्त',
+  'Irrigate soon': 'जल्द सिंचाई करें',
+  'Adequate moisture': 'पर्याप्त नमी',
+  'Hold off — near saturation': 'रुकें — नमी पर्याप्त से अधिक',
+  'Low': 'कम',
+  'Elevated — warm & humid': 'अधिक — गर्म व नम',
+  'Unavailable': 'अनुपलब्ध',
+  '<b>Simulated readings.</b> The backend either isn\'t running or couldn\'t reach it — start it (see backend/README.md) for live Sentinel-2/1 + weather data.':
+    '<b>अनुमानित रीडिंग।</b> बैकएंड या तो चल नहीं रहा या उस तक पहुँचा नहीं जा सका — लाइव डेटा के लिए उसे शुरू करें (देखें backend/README.md)।',
+  '<b>Backend-connected.</b> Fields not marked live above fell back to a simulated value for this point (e.g. no cloud-free pass recently) — see the breakdown above.':
+    '<b>बैकएंड से जुड़ा।</b> ऊपर "लाइव" न दिखाए गए फ़ील्ड इस जगह के लिए अनुमानित मान पर वापस चले गए (जैसे हाल में कोई साफ़ पास न होना) — ऊपर विवरण देखें।',
+  '<b>Backend connected — live mode.</b> Click the map to pull real Sentinel-2/1 + weather data for that point.':
+    '<b>बैकएंड जुड़ा — लाइव मोड।</b> उस जगह का असली Sentinel-2/1 और मौसम डेटा पाने के लिए मानचित्र पर क्लिक करें।',
+  '<b>Backend connected — demo mode.</b> It\'s running, but Earth Engine isn\'t configured yet, so readings are simulated server-side. See backend/README.md.':
+    '<b>बैकएंड जुड़ा — डेमो मोड।</b> यह चल रहा है, पर Earth Engine अभी सेट नहीं है, इसलिए रीडिंग सर्वर पर अनुमानित हैं। देखें backend/README.md.',
+  '<b>Backend not reachable.</b> Readings will be simulated in your browser instead. Run the API in <code>backend/</code> (see its README) to get live data.':
+    '<b>बैकएंड तक नहीं पहुँचा जा सका।</b> रीडिंग अब आपके ब्राउज़र में अनुमानित की जाएगी। लाइव डेटा के लिए <code>backend/</code> में API चलाएं (README देखें)।',
+};
+
+function getLang(){
+  try { return localStorage.getItem('bhoomi-lang') || 'en'; } catch (e) { return 'en'; }
+}
+let currentLang = getLang();
+function t(s){ return currentLang === 'hi' ? (HI[s] || s) : s; }
+
+function applyLanguage(lang){
+  currentLang = lang;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const original = el.dataset.i18nOriginal || el.textContent;
+    el.dataset.i18nOriginal = original;
+    el.textContent = t(original);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const original = el.dataset.i18nOriginal || el.placeholder;
+    el.dataset.i18nOriginal = original;
+    el.placeholder = t(original);
+  });
+  const langBtn = document.getElementById('lang-toggle');
+  if (langBtn) langBtn.textContent = lang === 'hi' ? 'EN' : 'हिं';
+  try { localStorage.setItem('bhoomi-lang', lang); } catch (e){}
+}
+
+document.getElementById('lang-toggle').addEventListener('click', () => {
+  applyLanguage(currentLang === 'hi' ? 'en' : 'hi');
+  // re-render whatever's currently in the panel so dynamic labels update too
+  if (typeof window.__bhoomiRerender === 'function') window.__bhoomiRerender();
+});
+applyLanguage(currentLang);
 
 /* =========================================================================
    THREE.JS GLOBE (landing view)
@@ -670,7 +794,7 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
   }
 
   // ---------- Local simulated fallback (used if the backend is unreachable) ----------
-  function simulateLocal(lat, lng){
+  function simulateLocal(lat, lng, hasPolygon){
     const rng = mulberry32(hashCoord(lat, lng));
     const region = regionFor(lat, lng);
     const crop = region ? region.crops[Math.floor(rng() * region.crops.length)] : 'Mixed field crops';
@@ -680,7 +804,10 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
     const cloud = Math.round(rng() * 38);
     const lastPass = 1 + Math.floor(rng() * 4);
     const rainfall = +(rng() * 40).toFixed(1);
+    const forecastRain = +(rng() * 25).toFixed(1);
     const et0 = +(2.5 + rng() * 4).toFixed(1);
+    const tempMax = +(24 + rng() * 14).toFixed(1);
+    const humidity = Math.round(40 + rng() * 50);
 
     let v = ndvi - (rng() * 0.16 + 0.04);
     const trend = [];
@@ -701,12 +828,19 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
       ? { label: 'Irrigate soon', level: 'earth' }
       : soil < 45 ? { label: 'Adequate moisture', level: 'leaf' } : { label: 'Hold off — near saturation', level: 'canal' };
 
+    const pestRisk = humidity >= 80 && tempMax >= 22 && tempMax <= 32
+      ? { label: 'Elevated — warm & humid', level: 'earth' }
+      : humidity >= 65 && tempMax >= 20 && tempMax <= 34
+        ? { label: 'Moderate', level: 'turmeric' }
+        : { label: 'Low', level: 'leaf' };
+
     return {
-      lat, lng, region: region ? region.name : 'Unmapped region', crop,
+      lat, lng, field_boundary: !!hasPolygon,
+      region: region ? region.name : 'Unmapped region', crop,
       ndvi, ndvi_trend: trend,
       soil_moisture_pct: soil, cloud_cover_pct: cloud, last_pass_days_ago: lastPass,
-      rainfall_7d_mm: rainfall, et0_mm_day: et0,
-      status, irrigation,
+      rainfall_7d_mm: rainfall, forecast_rain_3d_mm: forecastRain, et0_mm_day: et0,
+      status, irrigation, pest_risk: pestRisk,
       sources: { vegetation: 'simulated', soil_moisture: 'simulated', weather: 'simulated' },
     };
   }
@@ -718,14 +852,15 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
     finally { clearTimeout(id); }
   }
 
-  async function fetchAnalysis(lat, lng){
+  async function fetchAnalysis(lat, lng, polygonCoords){
     try {
-      const url = `${API_BASE_URL}/api/analyze?lat=${lat}&lng=${lng}`;
+      let url = `${API_BASE_URL}/api/analyze?lat=${lat}&lng=${lng}`;
+      if (polygonCoords) url += `&polygon=${encodeURIComponent(JSON.stringify(polygonCoords))}`;
       const res = await fetchWithTimeout(url, 6000);
       if (!res.ok) throw new Error('bad status ' + res.status);
       return await res.json();
     } catch (err){
-      return simulateLocal(lat, lng);
+      return simulateLocal(lat, lng, !!polygonCoords);
     }
   }
 
@@ -764,6 +899,8 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
   }
   const srcCls = (v) => (v === 'simulated' ? 'turmeric' : 'leaf');
 
+  let lastRenderedData = null; // so the language toggle can redraw without a re-fetch
+
   function renderLoading(lat, lng){
     panel.classList.add('has-data');
     if (isMobile()) panel.classList.add('expanded');
@@ -771,7 +908,7 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
       <div class="panel-head">
         <div>
           <div class="coord">${lat.toFixed(4)}, ${lng.toFixed(4)}</div>
-          <div class="region-line">Reading field…</div>
+          <div class="region-line">${t('Reading field…')}</div>
         </div>
         <span class="tag"><span class="dot"></span>…</span>
       </div>
@@ -782,59 +919,73 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
   }
 
   function renderPanel(data){
+    lastRenderedData = data;
     panel.classList.add('has-data');
     if (isMobile()) panel.classList.add('expanded');
 
     const tag = sourceTag(data.sources);
     const note = tag.label === 'Simulated'
-      ? '<b>Simulated readings.</b> The backend either isn\'t running or couldn\'t reach it — start it (see backend/README.md) for live Sentinel-2/1 + weather data.'
-      : '<b>Backend-connected.</b> Fields not marked live above fell back to a simulated value for this point (e.g. no cloud-free pass recently) — see the breakdown above.';
+      ? t('<b>Simulated readings.</b> The backend either isn\'t running or couldn\'t reach it — start it (see backend/README.md) for live Sentinel-2/1 + weather data.')
+      : t('<b>Backend-connected.</b> Fields not marked live above fell back to a simulated value for this point (e.g. no cloud-free pass recently) — see the breakdown above.');
+
+    const locationLine = data.field_boundary
+      ? `${t('Field boundary')} <span style="color:var(--paper-dim); font-weight:400;">· ${data.lat.toFixed(4)}, ${data.lng.toFixed(4)}</span>`
+      : `${data.lat.toFixed(4)}, ${data.lng.toFixed(4)}`;
 
     panelBody.innerHTML = `
       <div class="panel-head">
         <div>
-          <div class="coord">${data.lat.toFixed(4)}, ${data.lng.toFixed(4)}</div>
-          <div class="region-line">${data.region} <span style="color:var(--paper-dim); font-weight:400;">· likely ${data.crop}</span></div>
+          <div class="coord">${locationLine}</div>
+          <div class="region-line">${data.region} <span style="color:var(--paper-dim); font-weight:400;">· ${t('likely')} ${data.crop}</span></div>
         </div>
-        <span class="tag ${tag.cls}"><span class="dot"></span>${tag.label}</span>
+        <span class="tag ${tag.cls}"><span class="dot"></span>${t(tag.label)}</span>
       </div>
 
       <div class="metric-block" style="border-top:1px solid var(--hairline);">
-        <div class="metric-label">Vegetation index (NDVI)</div>
+        <div class="metric-label">${t('Vegetation index (NDVI)')}</div>
         <div class="ndvi-row">
           <div class="ndvi-value">${data.ndvi.toFixed(2)}</div>
-          <div class="status-chip c-${data.status.level} bg-${data.status.level}">${data.status.label}</div>
+          <div class="status-chip c-${data.status.level} bg-${data.status.level}">${t(data.status.label)}</div>
         </div>
         <div class="chart-wrap"><canvas id="ndvi-chart"></canvas></div>
-        <div class="metric-sub"><span>~40 days ago</span><span>today</span></div>
+        <div class="metric-sub"><span>${t('~40 days ago')}</span><span>${t('today')}</span></div>
       </div>
 
       <div class="metric-block">
-        <div class="metric-label">Soil moisture</div>
+        <div class="metric-label">${t('Soil moisture')}</div>
         <div class="bar-track"><div class="bar-fill" style="width:${data.soil_moisture_pct}%; background:var(--${data.irrigation.level});"></div></div>
-        <div class="metric-sub"><span>${data.soil_moisture_pct}% proxy</span><span>root zone est.</span></div>
+        <div class="metric-sub"><span>${data.soil_moisture_pct}% ${t('proxy')}</span><span>${t('root zone est.')}</span></div>
       </div>
 
       <div class="metric-block">
-        <div class="metric-label">Irrigation advisory</div>
+        <div class="metric-label">${t('Irrigation advisory')}</div>
         <div class="irrigation-row">
           <span class="dot" style="background:var(--${data.irrigation.level});"></span>
-          <span class="c-${data.irrigation.level}">${data.irrigation.label}</span>
+          <span class="c-${data.irrigation.level}">${t(data.irrigation.label)}</span>
+        </div>
+      </div>
+
+      <div class="metric-block">
+        <div class="metric-label">${t('Pest & disease risk')}</div>
+        <div class="irrigation-row">
+          <span class="dot" style="background:var(--${data.pest_risk.level});"></span>
+          <span class="c-${data.pest_risk.level}">${t(data.pest_risk.label)}</span>
         </div>
       </div>
 
       <div class="metric-block" style="border-bottom:1px solid var(--hairline);">
-        <div class="metric-label">Pass &amp; weather</div>
+        <div class="metric-label">${t('Pass & weather')}</div>
         <div class="meta-grid">
-          <div><span>Last usable pass</span>${data.last_pass_days_ago}d ago</div>
-          <div><span>Cloud cover</span>${data.cloud_cover_pct}%</div>
-          <div><span>Rain (7d)</span>${data.rainfall_7d_mm} mm</div>
-          <div><span>ET₀ today</span>${data.et0_mm_day} mm/day</div>
+          <div><span>${t('Last usable pass')}</span>${data.last_pass_days_ago}d ago</div>
+          <div><span>${t('Cloud cover')}</span>${data.cloud_cover_pct}%</div>
+          <div><span>${t('Rain (7d)')}</span>${data.rainfall_7d_mm} mm</div>
+          <div><span>${t('Forecast (3d)')}</span>${data.forecast_rain_3d_mm} mm</div>
+          <div><span>${t('ET₀ today')}</span>${data.et0_mm_day} mm/day</div>
         </div>
         <div class="source-lines">
-          <div><span class="src-dot ${srcCls(data.sources.vegetation)}"></span>Vegetation — ${data.sources.vegetation}</div>
-          <div><span class="src-dot ${srcCls(data.sources.soil_moisture)}"></span>Soil moisture — ${data.sources.soil_moisture}</div>
-          <div><span class="src-dot ${srcCls(data.sources.weather)}"></span>Weather — ${data.sources.weather}</div>
+          <div><span class="src-dot ${srcCls(data.sources.vegetation)}"></span>${t('Vegetation')} — ${data.sources.vegetation === 'simulated' ? t('simulated') : data.sources.vegetation}</div>
+          <div><span class="src-dot ${srcCls(data.sources.soil_moisture)}"></span>${t('Soil moisture')} — ${data.sources.soil_moisture === 'simulated' ? t('simulated') : data.sources.soil_moisture}</div>
+          <div><span class="src-dot ${srcCls(data.sources.weather)}"></span>${t('Weather')} — ${data.sources.weather === 'simulated' ? t('simulated') : data.sources.weather}</div>
         </div>
       </div>
 
@@ -869,15 +1020,82 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
     });
   }
 
-  async function selectPoint(lat, lng){
+  async function selectPoint(lat, lng, polygonCoords, skipUrlUpdate){
     if (marker) map.removeLayer(marker);
-    marker = L.marker([lat, lng], { icon: markerIcon }).addTo(map);
+    if (!polygonCoords) marker = L.marker([lat, lng], { icon: markerIcon }).addTo(map);
     renderLoading(lat, lng);
-    const data = await fetchAnalysis(lat, lng);
+    if (!skipUrlUpdate){
+      const params = new URLSearchParams();
+      params.set('lat', lat.toFixed(5));
+      params.set('lng', lng.toFixed(5));
+      if (polygonCoords) params.set('polygon', JSON.stringify(polygonCoords));
+      history.replaceState(null, '', '?' + params.toString());
+    }
+    const data = await fetchAnalysis(lat, lng, polygonCoords);
     renderPanel(data);
   }
 
-  map.on('click', (e) => selectPoint(e.latlng.lat, e.latlng.lng));
+  window.__bhoomiRerender = () => { if (lastRenderedData) renderPanel(lastRenderedData); };
+
+  // ---------- Field-boundary drawing ----------
+  const drawFieldBtn = document.getElementById('draw-field-btn');
+  const drawControls = document.getElementById('draw-controls');
+  const drawFinishBtn = document.getElementById('draw-finish');
+  const drawCancelBtn = document.getElementById('draw-cancel');
+  let drawMode = false;
+  let drawVertices = [];      // [[lat,lng], ...]
+  let drawMarkers = [];       // L.marker per vertex
+  let drawOutline = null;     // L.polyline preview
+  let fieldPolygonLayer = null; // L.polygon of the last completed field
+
+  function resetDraw(){
+    drawMarkers.forEach(m => map.removeLayer(m));
+    drawMarkers = [];
+    drawVertices = [];
+    if (drawOutline){ map.removeLayer(drawOutline); drawOutline = null; }
+    drawFinishBtn.disabled = true;
+  }
+
+  function setDrawMode(on){
+    drawMode = on;
+    drawFieldBtn.classList.toggle('active', on);
+    drawControls.classList.toggle('active', on);
+    if (!on) resetDraw();
+  }
+
+  drawFieldBtn.addEventListener('click', () => setDrawMode(!drawMode));
+
+  drawCancelBtn.addEventListener('click', () => setDrawMode(false));
+
+  drawFinishBtn.addEventListener('click', async () => {
+    if (drawVertices.length < 3) return;
+    const coords = drawVertices.slice();
+    const latC = coords.reduce((s, c) => s + c[0], 0) / coords.length;
+    const lngC = coords.reduce((s, c) => s + c[1], 0) / coords.length;
+
+    if (fieldPolygonLayer) map.removeLayer(fieldPolygonLayer);
+    fieldPolygonLayer = L.polygon(coords, { color: '#E3A83B', weight: 2, fillOpacity: 0.12 }).addTo(map);
+
+    setDrawMode(false);
+    await selectPoint(latC, lngC, coords);
+  });
+
+  map.on('click', (e) => {
+    if (drawMode){
+      const { lat, lng } = e.latlng;
+      drawVertices.push([lat, lng]);
+      const vIcon = L.divIcon({ className: '', html: '<div class="vertex-marker"></div>', iconSize: [9, 9], iconAnchor: [5, 5] });
+      drawMarkers.push(L.marker([lat, lng], { icon: vIcon }).addTo(map));
+      if (drawOutline) map.removeLayer(drawOutline);
+      if (drawVertices.length > 1){
+        drawOutline = L.polygon(drawVertices, { color: '#E3A83B', weight: 2, fillOpacity: 0.08, dashArray: '4 4' }).addTo(map);
+      }
+      drawFinishBtn.disabled = drawVertices.length < 3;
+      return;
+    }
+    selectPoint(e.latlng.lat, e.latlng.lng);
+  });
+
   closeBtn.addEventListener('click', () => panel.classList.remove('expanded'));
 
   document.querySelectorAll('.chip').forEach(chip => {
@@ -918,6 +1136,29 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
     }
   });
 
+  // ---------- Shareable links: restore a point/field from the URL on load ----------
+  (() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlLat = parseFloat(params.get('lat'));
+    const urlLng = parseFloat(params.get('lng'));
+    if (Number.isNaN(urlLat) || Number.isNaN(urlLng)) return;
+
+    let polygonCoords = null;
+    const polygonParam = params.get('polygon');
+    if (polygonParam){
+      try {
+        const parsed = JSON.parse(polygonParam);
+        if (Array.isArray(parsed) && parsed.length >= 3) polygonCoords = parsed;
+      } catch (e){ /* ignore malformed polygon in URL, fall back to the point */ }
+    }
+
+    map.setView([urlLat, urlLng], 12);
+    if (polygonCoords){
+      fieldPolygonLayer = L.polygon(polygonCoords, { color: '#E3A83B', weight: 2, fillOpacity: 0.12 }).addTo(map);
+    }
+    selectPoint(urlLat, urlLng, polygonCoords, true);
+  })();
+
   // ---------- Quiet backend health check, just to set the empty-state copy ----------
   (async () => {
     const note = document.getElementById('mode-note');
@@ -926,10 +1167,10 @@ const API_BASE_URL = 'https://bhoomi-lens.vercel.app';
       const res = await fetchWithTimeout(`${API_BASE_URL}/api/health`, 3000);
       const data = await res.json();
       note.innerHTML = data.earth_engine === 'live'
-        ? '<b>Backend connected — live mode.</b> Click the map to pull real Sentinel-2/1 + weather data for that point.'
-        : '<b>Backend connected — demo mode.</b> It\'s running, but Earth Engine isn\'t configured yet, so readings are simulated server-side. See backend/README.md.';
+        ? t('<b>Backend connected — live mode.</b> Click the map to pull real Sentinel-2/1 + weather data for that point.')
+        : t('<b>Backend connected — demo mode.</b> It\'s running, but Earth Engine isn\'t configured yet, so readings are simulated server-side. See backend/README.md.');
     } catch (err){
-      note.innerHTML = '<b>Backend not reachable.</b> Readings will be simulated in your browser instead. Run the API in <code>backend/</code> (see its README) to get live data.';
+      note.innerHTML = t('<b>Backend not reachable.</b> Readings will be simulated in your browser instead. Run the API in <code>backend/</code> (see its README) to get live data.');
     }
   })();
 

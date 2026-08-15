@@ -72,6 +72,39 @@ expected, not a bug.
   doesn't expose a simple public API. This is what most agritech tools
   use in practice for the same reason.
 
+## What's new since the first version
+
+- **Field boundaries.** Pass an optional `polygon` query param — a JSON array
+  of `[lat,lng]` points — and the live Earth Engine calls average NDVI/soil
+  moisture over that exact shape instead of a single 60m point buffer. Point
+  queries (no `polygon`) work exactly as before.
+- **3-day rain forecast** (`forecast_rain_3d_mm`) alongside the existing
+  7-day rainfall lookback, from the same Open-Meteo call.
+- **Pest/disease risk** (`pest_risk`) — a coarse warm+humid heuristic, not
+  crop-specific epidemiology. Treat it as "worth a closer look," not a
+  diagnosis.
+- **Real caching + rate limiting**, if you connect Redis (see below) —
+  otherwise both still work using an in-memory fallback, same as before.
+
+### Adding Redis (optional)
+
+The in-memory cache and rate limiter reset whenever the process restarts,
+and on serverless platforms like Vercel that can happen between individual
+requests — so caching may just silently not help, and the rate limiter is
+only a soft, per-instance courtesy brake rather than a real guarantee.
+
+To fix both at once, connect a Redis database:
+
+- **On Vercel:** Project → Storage tab → connect Upstash for Redis. It sets
+  `KV_REST_API_URL` and `KV_REST_API_TOKEN` for you — no code or `.env`
+  changes needed, just redeploy.
+- **Running it yourself:** create a free database at
+  [upstash.com](https://upstash.com), and set `UPSTASH_REDIS_REST_URL` /
+  `UPSTASH_REDIS_REST_TOKEN` in `.env` from its REST API tab.
+
+Either way, `GET /api/health` will show `"cache_backend": "redis"` once it's
+picked up.
+
 ## Deploying it somewhere real
 
 This needs an actual server process — it can't run as a static file. Any
